@@ -6,6 +6,7 @@ class Node:
         self.condition = condition
         # the threshhold
         self.split_value = split_value
+        # this node's children
         self.left = left
         self.right = right
         # the prediction ( none if decision node / not none if leaf node )
@@ -13,32 +14,36 @@ class Node:
 
     # a function to create a decision node
     # takes all the parameters except prediction ( none by default )
+    @classmethod
     def createDecisionNode(feature_index ,condition ,split_value ,left ,right ) -> Node :
         return Node(feature_index ,condition ,split_value ,left ,right ,None)
 
     # a function to create a leaf node
     # takes only the prediction ( everything else is none by default )
+    @classmethod
     def createLeafNode(prediction) -> Node :
         return Node(None,None,None,None,None, prediction)
+
+    # returns true if the current node is a decision node.
+    # (doesn't have a prediction)
+    def isDecisionNode(self) -> bool :
+        return self.prediction is None
+
+    #returns true if the current node is a leaf node
+    # (does have a prediciton)
+    def isLeafNode(self) -> bool:
+        return self.prediction is not None
 
     # a function to check only a sample.
     # sample should be a list of attributes
     # add new condition handling if needed
-    def check(self, sample):
-        if self.condition == "==":
-            if sample[self.feature_index] == self.split_value:
-                # if prediction is not None we get its value
-                # else we check the prediction of the next node
-                return self.left.prediction if self.left.prediction is not None else self.left.check(sample)
-            else:
-                # same explination as above
-                return self.right.prediction if self.right.prediction is not None else self.right.check(sample)
+    def predict(self, sample):
+        if self.isLeafNode():
+            return self.prediction
+        else:
+            if self.condition == "==":
+                if sample[self.feature_index] == self.split_value:
+                    return self.left.check(sample)
+                else:
+                    return self.right.check(sample)
 
-
-n3 : Node = Node.createDecisionNode(0,"<=",2,Node.createLeafNode(1) , Node.createLeafNode(0))
-n2 : Node = Node.createDecisionNode(1,"<=",15,n3 , Node.createLeafNode(0))
-n1 : Node = Node.createDecisionNode(2,"<=",6,Node.createLeafNode(1),n2)
-
-sample = ["RED","CAR",]
-
-print(n1.check(sample))
