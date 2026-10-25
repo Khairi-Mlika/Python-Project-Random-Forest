@@ -96,7 +96,7 @@ class Tree:
         L = getLabels(S)
         if len(getUnique(L)) == 1:
             return Node.createLeafNode(getUnique(L)[0])
-        elif len(S) <= 5:
+        elif len(S) <= 10:
             yes = L.count(1)
             no = L.count(0)
             return Node.createLeafNode(1 if max(yes, no) == yes else 0)
@@ -122,18 +122,6 @@ class Tree:
             s2 = split_struct._s2
             return Node.createDecisionNode(split_struct._feature_index, split_struct._condidition,
                                            split_struct._split_value, Tree.train(s1, A), Tree.train(s2, A))
-
-
-    def createTree(self , max_depth , S):
-        if(self._exist == False):
-            A = getAttrib(S)
-            self._root = Tree.train(S, A, max_depth)
-            with open(self._name+".pkl", "wb") as file:
-                pickle.dump(self._root, file)
-            self._exist = True
-        else:
-            with open(self._name+".pkl", "rb") as file:
-                self._root = pickle.load(file)
 
     @staticmethod
     def load(name : str):

@@ -21,12 +21,16 @@ for col in testing_df.columns:
     if set(testing_df[col].dropna().unique()).issubset({0, 1}) and col != "Label":
        testing_df[col] = testing_df[col].astype("bool")
 
-tree = Tree("tree1" , training_df , 10)
+#tree = Tree("tree1" , training_df , 8)
+#Tree.dump(tree)
+
+tree = Tree.load("tree1")
 
 n = 0
 for i in range(len(training_df)):
     sample = training_df.iloc[i]
     l = sample["Label"]
+    sample.drop(columns=["Label"], inplace=True)
     p = tree.predict(sample.to_list())
     if l == p :
         n += 1
@@ -40,6 +44,7 @@ n = 0
 for i in range(len(testing_df)):
     sample = testing_df.iloc[i]
     l = sample["Label"]
+    sample.drop(columns =["Label"] , inplace=True)
     p = tree.predict(sample.to_list())
     if l == p :
         n += 1
