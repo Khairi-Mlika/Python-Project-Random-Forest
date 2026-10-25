@@ -1,49 +1,60 @@
 class Node:
     def __init__(self, feature_index ,condition ,split_value ,left ,right ,prediction):
         # the feature based on we are going to do the condition
-        self.feature_index = feature_index
+        self._feature_index = feature_index
         # the condition that we are going to apply (string : requires handmling)
-        self.condition = condition
+        self._condition = condition
         # the threshhold
-        self.split_value = split_value
+        self._split_value = split_value
         # this node's children
-        self.left = left
-        self.right = right
+        self._left = left
+        self._right = right
         # the prediction ( none if decision node / not none if leaf node )
-        self.prediction = prediction
+        self._prediction = prediction
 
     # a function to create a decision node
     # takes all the parameters except prediction ( none by default )
-    @classmethod
+    @staticmethod
     def createDecisionNode(feature_index ,condition ,split_value ,left ,right ) -> Node :
         return Node(feature_index ,condition ,split_value ,left ,right ,None)
 
     # a function to create a leaf node
     # takes only the prediction ( everything else is none by default )
-    @classmethod
+    @staticmethod
     def createLeafNode(prediction) -> Node :
         return Node(None,None,None,None,None, prediction)
 
     # returns true if the current node is a decision node.
     # (doesn't have a prediction)
     def isDecisionNode(self) -> bool :
-        return self.prediction is None
+        return self._prediction is None
 
     #returns true if the current node is a leaf node
     # (does have a prediciton)
     def isLeafNode(self) -> bool:
-        return self.prediction is not None
+        return self._prediction is not None
 
-    # a function to check only a sample.
+    # handles the condition (string)
+    # helps in the creation of the tree and/or nodes
+    # cls is a dummy variable.
+    @staticmethod
+    def handleCondition(v1 , v2 , condition):
+        if condition == "==" :
+            return v1 == v2
+        elif condition == "<=" :
+            return v1 <= v2
+        else:
+            raise ValueError("This condition is not supported")
+
+    # a function to predict the outcome of a sample.
     # sample should be a list of attributes
-    # add new condition handling if needed
+    # add new condition-handling if needed
     def predict(self, sample):
         if self.isLeafNode():
-            return self.prediction
+            return self._prediction
         else:
-            if self.condition == "==":
-                if sample[self.feature_index] == self.split_value:
-                    return self.left.check(sample)
-                else:
-                    return self.right.check(sample)
+            if Node.handleCondition(sample[self._feature_index], self._split_value , self._condition):
+                return self._left.predict(sample)
+            else:
+                return self._right.predict(sample)
 
