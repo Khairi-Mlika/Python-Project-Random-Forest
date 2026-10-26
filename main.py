@@ -1,13 +1,18 @@
 import pandas as pd
 import time
+
+import tree
 from tree import *
+
+import time
+import cupy as cp
 
 #====================================================================
 #========================== Main Class ============================
 #====================================================================
 
-df1 = pd.read_csv("C:/Users/Khairi/Downloads/drug_induced_autoimmunity_prediction/DIA_trainingset_RDKit_descriptors.csv")
-df2 = pd.read_csv("C:/Users/Khairi/Downloads/drug_induced_autoimmunity_prediction/DIA_testset_RDKit_descriptors.csv")
+df1 = pd.read_csv("C:/Users/lenovo/Downloads/drug_induced_autoimmunity_prediction/DIA_trainingset_RDKit_descriptors.csv")
+df2 = pd.read_csv("C:/Users/lenovo/Downloads/drug_induced_autoimmunity_prediction/DIA_testset_RDKit_descriptors.csv")
 
 training_df = df1.drop(columns =["SMILES"])
 testing_df = df2.drop(columns =["SMILES"])
@@ -21,7 +26,20 @@ for col in testing_df.columns:
     if set(testing_df[col].dropna().unique()).issubset({0, 1}) and col != "Label":
        testing_df[col] = testing_df[col].astype("bool")
 
-tree = Tree("tree1" , training_df , 10)
+
+
+start = time.perf_counter()
+
+tree = Tree("tree1", training_df, 8)
+
+cp.cuda.Stream.null.synchronize()
+
+end = time.perf_counter()
+
+print("GPU training time:", end - start, "seconds")
+
+Tree.dump(tree)
+#tree=Tree.load("tree1")
 
 n = 0
 for i in range(len(training_df)):
