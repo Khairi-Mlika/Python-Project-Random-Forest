@@ -3,8 +3,8 @@ import time
 from tree import *
 
 # load the training and testing data sets
-df1 = pd.read_csv("C:/Users/Khairi/Downloads/drug_induced_autoimmunity_prediction/DIA_trainingset_RDKit_descriptors.csv")
-df2 = pd.read_csv("C:/Users/Khairi/Downloads/drug_induced_autoimmunity_prediction/DIA_testset_RDKit_descriptors.csv")
+df1 = pd.read_csv("drug_induced_autoimmunity_prediction/DIA_trainingset_RDKit_descriptors.csv")
+df2 = pd.read_csv("drug_induced_autoimmunity_prediction/DIA_testset_RDKit_descriptors.csv")
 
 # the SMILES column is just text (molecule name), not usable as a feature
 training_df = df1.drop(columns =["SMILES"])
