@@ -1,6 +1,6 @@
 
 
-#Files
+# Files
 
 | File | Role |
 |------|------|
@@ -10,7 +10,7 @@
 | `tree.py` | `Tree` class: finds the best split, builds the tree recursively, saves/loads it with pickle |
 | `main.py` | Loads the data, prepares it, loads a trained tree, prints train/test accuracy |
 
-#How it works
+# How it works
 
 1. For every feature, try possible splits:
    - numeric features: `<=` at the 10%, 20% ... 90% quantiles
@@ -23,7 +23,7 @@
 4. A leaf predicts the majority label (0 or 1).
 5. To predict, a sample walks down the tree from the root to a leaf.
 
-#Usage
+# Usage
 
 ```python
 tree = Tree("tree1", training_df, 8)   # train (name, data, max depth)
@@ -32,7 +32,7 @@ tree = Tree.load("tree1")              # load it back
 tree.predict(sample)                   # sample = list of feature values
 ```
 
-#Data preconditions
+# Data preconditions
 
 The data set must follow these rules:
 
