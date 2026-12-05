@@ -1,42 +1,44 @@
+# One node of the decision tree.
+# A node is either:
+#   - a decision node: asks a question about one feature and has 2 children
+#   - a leaf node: holds the final prediction and has no children
 class Node:
     def __init__(self, feature_index ,condition ,split_value ,left ,right ,prediction):
-        # the feature based on we are going to do the condition
+        # the feature (column index) the question is asked about
         self._feature_index = feature_index
-        # the condition that we are going to apply (string : requires handmling)
+        # the type of comparison to apply, as a string ("==" or "<=")
         self._condition = condition
-        # the threshhold
+        # the threshold / value the feature is compared with
         self._split_value = split_value
-        # this node's children
+        # this node's children: left = condition true, right = condition false
         self._left = left
         self._right = right
-        # the prediction ( none if decision node / not none if leaf node )
+        # the prediction (None if decision node / not None if leaf node)
         self._prediction = prediction
 
-    # a function to create a decision node
-    # takes all the parameters except prediction ( none by default )
+    # Creates a decision node.
+    # Takes everything except the prediction (which is None).
     @staticmethod
     def createDecisionNode(feature_index ,condition ,split_value ,left ,right ) -> Node :
         return Node(feature_index ,condition ,split_value ,left ,right ,None)
 
-    # a function to create a leaf node
-    # takes only the prediction ( everything else is none by default )
+    # Creates a leaf node.
+    # Takes only the prediction (everything else is None).
     @staticmethod
     def createLeafNode(prediction) -> Node :
         return Node(None,None,None,None,None, prediction)
 
-    # returns true if the current node is a decision node.
-    # (doesn't have a prediction)
+    # True if this node is a decision node (it has no prediction).
     def isDecisionNode(self) -> bool :
         return self._prediction is None
 
-    #returns true if the current node is a leaf node
-    # (does have a prediciton)
+    # True if this node is a leaf node (it has a prediction).
     def isLeafNode(self) -> bool:
         return self._prediction is not None
 
-    # handles the condition (string)
-    # helps in the creation of the tree and/or nodes
-    # cls is a dummy variable.
+    # Turns the condition string into a real comparison.
+    # v1 = the sample's value, v2 = the split value.
+    # Add a new "elif" here to support more conditions.
     @staticmethod
     def handleCondition(v1 , v2 , condition):
         if condition == "==" :
@@ -46,15 +48,15 @@ class Node:
         else:
             raise ValueError("This condition is not supported")
 
-    # a function to predict the outcome of a sample.
-    # sample should be a list of attributes
-    # add new condition-handling if needed
+    # Predicts the label of one sample (a list of feature values).
+    # Walks down the tree recursively until a leaf is reached.
     def predict(self, sample):
+        # leaf: we have the answer
         if self.isLeafNode():
             return self._prediction
         else:
+            # decision node: test the sample's feature value
             if Node.handleCondition(sample[self._feature_index], self._split_value , self._condition):
-                return self._left.predict(sample)
+                return self._left.predict(sample)    # condition true  -> go left
             else:
-                return self._right.predict(sample)
-
+                return self._right.predict(sample)   # condition false -> go right
