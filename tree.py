@@ -1,162 +1,229 @@
+from functools import total_ordering
+from profiling.tracing import label
+
+from numpy.matlib import empty
+
 from purity import *
+
 from node import *
 
 import pickle
 from copy import copy
 
-# An object that holds all the information about one split decision:
-# which feature, which condition, which value, the information gain,
-# and the two subsets (s1 = condition true, s2 = condition false).
+# an object that contains all the information about the split decision
 class SplitStruct:
     def __init__(self, info_gain : float = 0 , feature_index : int = 0 , condidition : str = "==" , split_value : any = 0 , s1 = None , s2 = None):
-        self._info_gain = info_gain
-        self._feature_index = feature_index
-        self._condidition = condidition
-        self._split_value = split_value
-        self._s1 = s1
-        self._s2 = s2
+        self._info_gain = info_gain          # entropy reduction achieved by this split
+        self._feature_index = feature_index  # column position the split is made on
+        self._condidition = condidition      # "<=" (numeric) or "==" (boolean)
+        self._split_value = split_value      # threshold / value compared against
+        self._s1 = s1                        # subset where the condition is True
+        self._s2 = s2                        # subset where the condition is False
 
 class Tree:
-    # name: used as the file name when saving the tree
-    # S: training data | max_depth: optional limit on the tree depth
-    def __init__(self , name , S , max_depth = None):
+    def __init__(self, name, S,A, max_depth=None):
         self._name = name
-        A = getAttrib(S)                            # list of feature indexes
-        self._root = Tree.train(S , A , max_depth)  # build the tree
+        print(f"[TRAIN] '{name}': {len(S)} samples, {len(A)} features, max_depth={max_depth}")
+        # building the tree happens immediately at construction
+        self._root = self.train(S, A, max_depth)
+        print(f"[TRAIN] '{name}': done")
 
-    # Finds the best split using information gain (entropy based).
-    # Idea: try many possible splits on every feature and keep the one
-    # that reduces the entropy the most.
-    #   info_gain = Entropy(S) - weighted average entropy of the two subsets
+
+    # finds the split with the highest information gain over all given features
     @staticmethod
-    def findBestSplitEntropy(S, A) -> SplitStruct:
+    def findBestSplitEntropy(S, A) -> (SplitStruct|None):
         best_split = SplitStruct()
-        best_split._info_gain = -9999      # start very low so any split beats it
+        # sentinel: any real gain will beat this
+        best_split._info_gain = -9999
 
-        en_s = Entropy(S)                  # entropy before splitting
-        for att_index in A:                # test every feature
-            current_split = SplitStruct()
-            current_split._feature_index = att_index
+        L = getLabels(S)
+        # entropy of the parent set (before splitting)
+        en_s = Entropy(S)
 
-            att_type = S.iloc[:, att_index].dtype
+        for att_index in A:
+            feature_index = att_index
 
-            # numeric feature: split with "<=" at candidate thresholds
-            if att_type in ["int64", "float64"]:
-                current_split._condidition = "<="
-                # candidate thresholds = the 10%, 20%, ... 90% quantiles
-                quantiles = []
-                for i in range(1, 10):
-                    quantiles.append(S.iloc[:, att_index].quantile(i / 10))
+            att_values = S.iloc[:,att_index].to_numpy()
+            att_type = att_values.dtype
 
-                # try each threshold
-                for quantile in quantiles:
-                    # s1: rows where feature <= threshold, s2: the rest
-                    s1 = S[S.iloc[:, att_index] <= quantile]
-                    s2 = S[S.iloc[:, att_index] > quantile]
+            # ---------- numeric feature: try thresholds between sorted values ----------
+            if np.issubdtype(att_type, np.number):
+                # sort samples (and their labels) by feature value
+                sorted_indeces = np.argsort(att_values)
+                sorted_labels = L[sorted_indeces]
+                sorted_values = att_values[sorted_indeces]
 
-                    # remember this split's details
-                    current_split._split_value = quantile
-                    current_split._s1 = s1
-                    current_split._s2 = s2
+                condition = "<="
 
-                    # weights = fraction of rows that went to each side
-                    w1 = len(s1) / len(S)
-                    w2 = len(s2) / len(S)
+                # start with every sample on the "right" and none on the "left"
+                classes,right_counts = np.unique(L, return_counts=True)
+                left_counts = np.zeros_like(right_counts)
 
-                    # information gain of this split
-                    current_split._info_gain = en_s - (w1 * Entropy(s1) + w2 * Entropy(s2))
+                # map each class label to its position in the counts arrays
+                class_to_index = {label:i for i,label in enumerate(classes)}
 
-                    # keep it if it is the best so far (copy: current_split is reused)
-                    if current_split._info_gain > best_split._info_gain:
-                        best_split = copy(current_split)
+                # sweep through the sorted values, moving one sample at a time
+                # from right to left (so counts update incrementally, no re-counting)
+                for i in range(len(sorted_values) -1):
 
-            # boolean feature: only one possible split (True vs False)
-            elif att_type == "bool":
-                current_split._condidition = "=="
-                s1 = S[S.iloc[:, att_index] == True]
-                s2 = S[S.iloc[:, att_index] == False]
+                    class_index = class_to_index[sorted_labels[i]]
 
-                current_split._split_value = True
-                current_split._s1 = s1
-                current_split._s2 = s2
+                    left_counts[class_index] += 1
+                    right_counts[class_index] -= 1
 
-                # same gain computation as above
-                w1 = len(s1) / len(S)
-                w2 = len(s2) / len(S)
-                current_split._info_gain = en_s - (w1 * Entropy(s1) + w2 * Entropy(s2))
+                    # can't put a threshold between two equal values
+                    if sorted_values[i] == sorted_values[i+1]:
+                        continue
 
-                if current_split._info_gain > best_split._info_gain:
-                    best_split = copy(current_split)
+                    # candidate threshold: samples with value <= this go left
+                    value = sorted_values[i]
+
+                    # sizes of each side and their weights
+                    sum1 = np.sum(right_counts)
+                    sum2 = np.sum(left_counts)
+                    total = sum1 + sum2
+
+                    w1 = sum1 / total
+                    w2 = sum2 / total
+
+                    # gain = parent entropy - weighted entropy of the two children
+                    info_gain = en_s - (w1 * EntropyFromCounts(right_counts) + w2 * EntropyFromCounts(left_counts))
+
+                    # keep the best split found so far
+                    if info_gain > best_split._info_gain:
+                        best_split._info_gain = info_gain
+                        best_split._condidition = condition
+                        best_split._feature_index = feature_index
+                        best_split._split_value = value
+
+            # ---------- boolean feature: only one possible split (True vs False) ----------
+            elif np.issubdtype(att_type, np.bool):
+                # sorting puts all False samples first, then all True
+                sorted_indeces = np.argsort(att_values)
+                sorted_labels = L[sorted_indeces]
+                sorted_values = att_values[sorted_indeces]
+
+                condition = "=="
+
+                n_false = np.sum(~sorted_values)
+
+                # feature is constant -> useless split, skip it
+                if n_false == 0 or n_false == len(sorted_values):
+                    continue
+
+                # label counts for the False group and the True group
+                _,false_counts = np.unique(sorted_labels[:n_false], return_counts=True)
+                _,true_counts = np.unique(sorted_labels[n_false:], return_counts=True)
+
+                sum1 = np.sum(true_counts)
+                sum2 = np.sum(false_counts)
+                total = sum1 + sum2
+
+                w1 = sum1 / total
+                w2 = sum2 / total
+
+                # same information gain formula as above
+                info_gain = en_s - (w1 * EntropyFromCounts(true_counts) + w2 * EntropyFromCounts(false_counts))
+
+                if info_gain > best_split._info_gain:
+                    best_split._info_gain = info_gain
+                    best_split._condidition = condition
+                    best_split._feature_index = feature_index
+                    best_split._split_value = True
+
+        # no feature produced a valid split
+        if best_split._info_gain == -9999:
+            return None
+
+        # apply the winning split to the data to get the two child subsets
+        v1 = S.iloc[:, best_split._feature_index]
+        mask = Node.handleCondition(v1 , best_split._split_value , best_split._condidition)
+
+        best_split._s1 = S[mask]    # condition true
+        best_split._s2 = S[~mask]   # condition false
 
         return best_split
 
-    # Returns the best fitting split condition (a SplitStruct).
+    # a function that returns the best fitting split condition (split_struct)
     # param: S -> the set | A -> the list of attribute indexes | method -> info_gain/Gini
-    # (only info_gain is implemented; Gini would be added here later)
     @staticmethod
     def findBestSplit(S, A, method: str = "info_gain") -> SplitStruct:
+        # dispatch on the impurity method (only entropy is implemented so far)
         if method == "info_gain":
             return Tree.findBestSplitEntropy(S, A)
         return SplitStruct()
 
-    # Builds the tree recursively.
-    # Stop conditions (create a leaf):
-    #   1. all labels are the same            -> leaf with that label
-    #   2. 10 samples or fewer left           -> leaf with the majority label
-    #   3. max depth reached                  -> leaf with the majority label
-    # Otherwise: find the best split and build the left/right subtrees.
-    @staticmethod
-    def train(S, A, max_depth: int | None = None, depth: int = 0):
+    # recursively builds the tree; returns the root Node of the (sub)tree
+    def train(self , S, A, max_depth: int | None = None, depth: int = 0):
+        pad = "  " * depth
         L = getLabels(S)
-        # 1. pure set: nothing left to split
-        if len(getUnique(L)) == 1:
-            return Node.createLeafNode(getUnique(L)[0])
-        # 2. too few samples: predict the majority label (1 or 0)
-        elif len(S) <= 10:
-            yes = L.count(1)
-            no = L.count(0)
-            return Node.createLeafNode(1 if max(yes, no) == yes else 0)
-        # a depth limit was given
-        elif max_depth is not None:
-            # 3. depth limit reached: predict the majority label
-            if depth >= max_depth:
-                yes = L.count(1)
-                no = L.count(0)
-                return Node.createLeafNode(1 if max(yes, no) == yes else 0)
-            else:
-                # split the data using the best condition
-                split_struct = Tree.findBestSplit(S, A)
+        # unique labels in this subset and how often each appears
+        unique_L, counts = np.unique(L, return_counts=True)
 
-                s1 = split_struct._s1
-                s2 = split_struct._s2
+        # stopping case: empty subset -> leaf with no prediction
+        if(len(unique_L) == 0):
+            #print(f"{pad}[LEAF] Error | n={len(S)}")
+            return Node.createLeafNode(None)
 
-                # decision node; each child is built recursively with depth + 1
-                return Node.createDecisionNode(split_struct._feature_index, split_struct._condidition,
-                                               split_struct._split_value, Tree.train(s1, A, max_depth, depth + 1),
-                                               Tree.train(s2, A, max_depth, depth + 1))
+        # stopping case: too few samples -> leaf with the majority label
+        if len(S) <= 5:
+            #print(f"{pad}[LEAF] small | n={len(S)} | label={unique_L[np.argmax(counts)]}")
+            return Node.createLeafNode(unique_L[np.argmax(counts)])
 
-        # no depth limit: same as above but without tracking depth
-        else:
-            split_struct = Tree.findBestSplit(S, A)
+        # stopping case: all samples share one label (pure) -> leaf
+        if len(unique_L) == 1:
+            #print(f"{pad}[LEAF] pure | n={len(S)} | label={unique_L[0]}")
+            return Node.createLeafNode(unique_L[0])
 
-            s1 = split_struct._s1
-            s2 = split_struct._s2
-            return Node.createDecisionNode(split_struct._feature_index, split_struct._condidition,
-                                           split_struct._split_value, Tree.train(s1, A), Tree.train(s2, A))
+        # stopping case: reached max depth -> leaf with the majority label
+        if (max_depth is not None) and (depth >= max_depth):
+            #print(f"{pad}[LEAF] max depth | n={len(S)} | label={unique_L[np.argmax(counts)]}")
+            return Node.createLeafNode(unique_L[np.argmax(counts)])
 
-    # Loads a saved tree from "<name>.pkl".
+        # otherwise find the best way to split this subset
+        split_struct = Tree.findBestSplit(S, A)
+
+        # no useful split available -> majority-label leaf
+        if split_struct is None:
+            return Node.createLeafNode(unique_L[np.argmax(counts)])
+
+        s1 = split_struct._s1
+        s2 = split_struct._s2
+
+        #print(f"{pad}[SPLIT] depth={depth} | n={len(S)} | {S.columns[split_struct._feature_index]} "
+              #f"{split_struct._condidition} {split_struct._split_value} | "
+              #f"gain={split_struct._info_gain:.4f} | left={len(s1)} right={len(s2)}")
+
+        # create a decision node and recurse on both halves (left = condition true)
+        return Node.createDecisionNode(split_struct._feature_index, split_struct._condidition,
+                                       split_struct._split_value, self.train(s1, A, max_depth, depth + 1),
+                                       self.train(s2, A, max_depth, depth + 1))
+
+
+    # load a previously saved tree from "<name>.pkl"
     @staticmethod
     def load(name : str):
         with open (name+".pkl", "rb") as file:
             return pickle.load(file)
 
-    # Saves a tree to "<tree name>.pkl" so it doesn't need retraining.
+
+    # save a tree to "<tree name>.pkl"
     @staticmethod
     def dump(tree : Tree):
         with open (tree._name+".pkl", "wb") as file:
             pickle.dump(tree, file)
 
-    # Predicts the label of one sample (list of feature values)
-    # by starting from the root node.
+    # predict the label of one sample (a list of feature values) by walking the tree
     def predict(self ,sample : list):
         return self._root.predict(sample)
+
+    # print the tree layer by layer (breadth-first)
+    def __str__(self):
+        for depth, level in enumerate(self._root.levelOrder()):
+            print(f"Layer {depth}:")
+            for node in level:
+                if node.isLeafNode():
+                    print(f"  Leaf -> prediction = {node._prediction}")
+                else:
+                    print(f"  x[{node._feature_index}] {node._condition} {node._split_value}")
+

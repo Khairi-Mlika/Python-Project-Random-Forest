@@ -1,20 +1,22 @@
-from math import log
+import numpy as np
 from helper import *
 
-# Returns the probability of one label value inside the whole labels list:
-# (how many times it appears) / (total number of labels)
-def countAttribProb(L : list , n : int ,a : any) -> float:
-    return L.count(a) / n
+# Shannon entropy computed directly from class counts: H = -sum(p * log2(p))
+def EntropyFromCounts(counts) -> float:
+    n = np.sum(counts)
+    # empty set -> no impurity
+    if n == 0:
+        return 0
+    # convert counts to class probabilities
+    prob = counts / n
+    # drop zero probabilities (log2(0) is undefined they contribute 0 anyway)
+    prob = prob[prob > 0]
+    return -np.sum(prob * np.log2(prob))
 
-# Computes the entropy of a data set S (a measure of impurity).
-# Formula: H(S) = - sum( p * log2(p) ) over every distinct label value.
-#   - entropy = 0  -> all rows have the same label (pure set)
-#   - entropy = 1  -> labels are evenly mixed (for 2 classes)
+# entropy of a whole data set: count each label, then reuse the counts version
 def Entropy(S) -> float:
-    L = getLabels(S)          # all labels of the set
-    n = len(L)                # number of rows
-    sum = 0
-    for value in getUnique(L):                 # go over each distinct label
-        prob = countAttribProb(L,n,value)      # its probability in the set
-        sum -= prob*log(prob,2)                # add its contribution
-    return sum
+    if (len(S) == 0):
+        return 0
+    L = getLabels(S)
+    _, counts = np.unique(L, return_counts=True)
+    return EntropyFromCounts(counts)
