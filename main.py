@@ -28,15 +28,17 @@ for col in testing_df.columns:
        testing_df[col] = testing_df[col].astype("bool")
 
 random_forest = RandomForest()
-
 # train a forest of 8 trees using all feature columns
-random_forest.train(training_df, getAttrib(training_df) , 3)
-
+random_forest.train(training_df, getAttrib(training_df) , 8 , 4)
 # print training and testing accuracy
 random_forest.predict(testing_df, training_df)
 
+print("")
+
 print("===============================")
 print("===============================")
 print("===============================")
+
+print("")
 
 print(random_forest)
