@@ -8,14 +8,14 @@ class RandomForest:
         self._trees = []
 
     # trains `size` trees, each on its own random sample and random feature subset
-    def train(self ,S , A , size : int ,max_depth: int | None = 10 , depth: int = 0):
+    def train(self ,S , A , size : int ,max_depth: int | None = 10):
         for i in range(size):
             # bootstrap sample of the rows
             Si = self.randomizeSet(S)
             # random subset of the features
             Ai = self.randomizeAttribute(A)
 
-            self._trees.append(Tree("tree",Si,Ai,size))
+            self._trees.append(Tree("tree",Si,Ai,max_depth))
 
     # evaluates the forest's accuracy on the training set, then on the testing set
     def predict(self , testing_df ,training_df):
@@ -68,3 +68,13 @@ class RandomForest:
     def randomizeAttribute(A):
         n = rnd.randint(len(A)//2, len(A) - 1)
         return rnd.sample(sorted(A),n)
+
+    # iterates over all trees and prints them one by one
+    def __str__(self):
+        parts = []
+        i = 1
+        for tree in self._trees:
+            parts.append(f"====== Tree N°{i} ======")
+            parts.append(str(tree))
+            i+=1
+        return "\n".join(parts)

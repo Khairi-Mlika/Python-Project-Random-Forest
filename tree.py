@@ -23,6 +23,7 @@ class SplitStruct:
 class Tree:
     def __init__(self, name, S,A, max_depth=None):
         self._name = name
+        self._x = S.columns.values.tolist() #added this attribute just print the name of the feature
         print(f"[TRAIN] '{name}': {len(S)} samples, {len(A)} features, max_depth={max_depth}")
         # building the tree happens immediately at construction
         self._root = self.train(S, A, max_depth)
@@ -217,13 +218,29 @@ class Tree:
     def predict(self ,sample : list):
         return self._root.predict(sample)
 
-    # print the tree layer by layer (breadth-first)
+    #printing the tree structure of the Tree
     def __str__(self):
-        for depth, level in enumerate(self._root.levelOrder()):
-            print(f"Layer {depth}:")
-            for node in level:
-                if node.isLeafNode():
-                    print(f"  Leaf -> prediction = {node._prediction}")
-                else:
-                    print(f"  x[{node._feature_index}] {node._condition} {node._split_value}")
+        return "\n".join(self._format(self._root, is_root=True))
+
+    def _format(self, node, prefix="", is_last=True, label="", is_root=False):
+        if is_root:
+            connector = ""
+        else:
+            connector = "└── " if is_last else "├── "
+
+        if node.isLeafNode():
+            text = f"{label} prediction = {node._prediction}"
+        else:
+            text = f"{label}{self._x[node._feature_index]} {node._condition} {node._split_value}"
+
+        lines = [prefix + connector + text]
+
+        if not node.isLeafNode():
+            if is_root:
+                child_prefix = ""
+            else:
+                child_prefix = prefix + ("    " if is_last else "│   ")
+            lines += self._format(node._left,  child_prefix, False, "[yes] ")
+            lines += self._format(node._right, child_prefix, True,  "[no]  ")
+        return lines
 
