@@ -1,11 +1,13 @@
 from tree import Tree
 import random as rnd
+import pickle
 
 # an ensemble of decision trees; each tree votes and the majority wins
 class RandomForest:
 
-    def __init__(self):
+    def __init__(self,name):
         self._trees = []
+        self._name = name
 
     # trains `size` trees, each on its own random sample and random feature subset
     def train(self ,S , A , size : int ,max_depth: int = 10):
@@ -82,3 +84,13 @@ class RandomForest:
             parts.append(str(tree))
             i+=1
         return "\n".join(parts)
+
+    @staticmethod
+    def load(name : str):
+        with open(name+".pkl" , "wb") as file:
+            pickle.load(file)
+
+    @staticmethod
+    def dump(forest : RandomForest):
+        with open(forest._name+".pkl","wb") as file:
+            pickle.dump(forest,file)

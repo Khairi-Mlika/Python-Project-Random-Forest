@@ -27,18 +27,12 @@ for col in testing_df.columns:
     if set(testing_df[col].dropna().unique()).issubset({0, 1}) and col != "Label":
        testing_df[col] = testing_df[col].astype("bool")
 
-random_forest = RandomForest()
+random_forest = RandomForest("forest1")
 # train a forest of 8 trees using all feature columns
-random_forest.train(training_df, getAttrib(training_df) , 8 , 4)
+random_forest.train(training_df, getAttrib(training_df) , 5)
+RandomForest.dump(random_forest)
+
+#random_forest = RandomForest.dump("forest2")
+
 # print training and testing accuracy
 random_forest.predict(testing_df, training_df)
-
-print("")
-
-print("===============================")
-print("===============================")
-print("===============================")
-
-print("")
-
-print(random_forest)
