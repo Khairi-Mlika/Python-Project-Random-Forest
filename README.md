@@ -23,7 +23,6 @@
    - no valid split exists
 5. A leaf predicts the majority label of its samples.
 6. To predict, a sample walks down every tree from the root to a leaf, and the label with the most votes wins.
->>>>>>> origin/version2
 
 # Usage
 
