@@ -22,13 +22,16 @@ class SplitStruct:
 
 class Tree:
     def __init__(self, name, S,A, max_depth=None):
+        self._root = None
+        # Tree name used for saving and loading later
         self._name = name
-        self._x = S.columns.values.tolist() #added this attribute just print the name of the feature
-        print(f"[TRAIN] '{name}': {len(S)} samples, {len(A)} features, max_depth={max_depth}")
-        # building the tree happens immediately at construction
-        self._root = self.train(S, A, max_depth)
-        print(f"[TRAIN] '{name}': done")
-
+        # S(data set) and A(list of attribute index)
+        self._S = S
+        self._A = A
+        # max_depth is used to limit the depth of the tree could be none
+        self._max_depth = max_depth
+        #added this attribute just print the name of the feature
+        self._x = S.columns.values.tolist()
 
     # finds the split with the highest information gain over all given features
     @staticmethod
@@ -154,51 +157,59 @@ class Tree:
             return Tree.findBestSplitEntropy(S, A)
         return SplitStruct()
 
-    # recursively builds the tree; returns the root Node of the (sub)tree
-    def train(self , S, A, max_depth: int | None = None, depth: int = 0):
+    def train(self):
+        self._root = self._build(self._S, depth=0)
+        return self._root
+
+    def _build(self, S, depth):
         pad = "  " * depth
         L = getLabels(S)
-        # unique labels in this subset and how often each appears
         unique_L, counts = np.unique(L, return_counts=True)
 
         # stopping case: empty subset -> leaf with no prediction
-        if(len(unique_L) == 0):
-            #print(f"{pad}[LEAF] Error | n={len(S)}")
+        if len(unique_L) == 0:
+            # print(f"{pad}[LEAF] Error | n={len(S)}")
             return Node.createLeafNode(None)
+
+        majority = unique_L[np.argmax(counts)]
 
         # stopping case: too few samples -> leaf with the majority label
         if len(S) <= 5:
-            #print(f"{pad}[LEAF] small | n={len(S)} | label={unique_L[np.argmax(counts)]}")
-            return Node.createLeafNode(unique_L[np.argmax(counts)])
+            # print(f"{pad}[LEAF] small | n={len(S)} | label={majority}")
+            return Node.createLeafNode(majority)
 
         # stopping case: all samples share one label (pure) -> leaf
         if len(unique_L) == 1:
-            #print(f"{pad}[LEAF] pure | n={len(S)} | label={unique_L[0]}")
+            # print(f"{pad}[LEAF] pure | n={len(S)} | label={unique_L[0]}")
             return Node.createLeafNode(unique_L[0])
 
         # stopping case: reached max depth -> leaf with the majority label
-        if (max_depth is not None) and (depth >= max_depth):
-            #print(f"{pad}[LEAF] max depth | n={len(S)} | label={unique_L[np.argmax(counts)]}")
-            return Node.createLeafNode(unique_L[np.argmax(counts)])
+        if self._max_depth is not None and depth >= self._max_depth:
+            # print(f"{pad}[LEAF] max depth | n={len(S)} | label={majority}")
+            return Node.createLeafNode(majority)
 
         # otherwise find the best way to split this subset
-        split_struct = Tree.findBestSplit(S, A)
+        split_struct = Tree.findBestSplit(S, self._A)
 
         # no useful split available -> majority-label leaf
         if split_struct is None:
-            return Node.createLeafNode(unique_L[np.argmax(counts)])
+            return Node.createLeafNode(majority)
 
         s1 = split_struct._s1
         s2 = split_struct._s2
 
-        #print(f"{pad}[SPLIT] depth={depth} | n={len(S)} | {S.columns[split_struct._feature_index]} "
-              #f"{split_struct._condidition} {split_struct._split_value} | "
-              #f"gain={split_struct._info_gain:.4f} | left={len(s1)} right={len(s2)}")
+        # print(f"{pad}[SPLIT] depth={depth} | n={len(S)} | {self._x[split_struct._feature_index]} "
+        #       f"{split_struct._condidition} {split_struct._split_value} | "
+        #       f"gain={split_struct._info_gain:.4f} | left={len(s1)} right={len(s2)}")
 
         # create a decision node and recurse on both halves (left = condition true)
-        return Node.createDecisionNode(split_struct._feature_index, split_struct._condidition,
-                                       split_struct._split_value, self.train(s1, A, max_depth, depth + 1),
-                                       self.train(s2, A, max_depth, depth + 1))
+        return Node.createDecisionNode(
+            split_struct._feature_index,
+            split_struct._condidition,
+            split_struct._split_value,
+            self._build(s1, depth + 1),
+            self._build(s2, depth + 1),
+        )
 
 
     # load a previously saved tree from "<name>.pkl"
