@@ -29,10 +29,12 @@ for col in testing_df.columns:
 
 random_forest = RandomForest("forest1")
 # train a forest of 8 trees using all feature columns
-random_forest.train(training_df, getAttrib(training_df) , 5)
+random_forest.train(training_df, getAttrib(training_df) , 3 , 5)
 RandomForest.dump(random_forest)
 
 #random_forest = RandomForest.dump("forest2")
 
 # print training and testing accuracy
 random_forest.predict(testing_df, training_df)
+
+print(random_forest)
