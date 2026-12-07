@@ -65,7 +65,7 @@ class RandomForest:
     # bootstrap sampling: draw len(S) rows with replacement
     @staticmethod
     def randomizeSet(S):
-        return S.sample(frac=1, replace=True, random_state=42).reset_index(drop=True)
+        return S.sample(frac=1, replace=True, random_state=rnd.randint(0, 2**32 - 1)).reset_index(drop=True)
 
     # pick a random number of features (between half and all-but-one) and sample them
     @staticmethod
@@ -87,8 +87,8 @@ class RandomForest:
 
     @staticmethod
     def load(name : str):
-        with open(name+".pkl" , "wb") as file:
-            pickle.load(file)
+        with open(name+".pkl" , "rb") as file:
+            return pickle.load(file)
 
     @staticmethod
     def dump(forest : RandomForest):

@@ -259,7 +259,8 @@ class Tree:
 
     # save a tree to "<tree name>.pkl"
     @staticmethod
-    def dump(tree: "Tree"):
+    def dump(tree: Tree):
+        tree._S = None
         with open(tree._name + ".pkl", "wb") as file:
             pickle.dump(tree, file)
 
